@@ -3,7 +3,7 @@
 // /output/dossier.json memakai buildDossier dari vendor/makefun-game.ts.
 // Dijalankan dengan Node 22+ (type stripping bawaan): `node main.ts`,
 // atau `MAKEFUN_OUTPUT_DIR=out node main.ts` di luar grader.
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
@@ -39,9 +39,14 @@ function main(): void {
   const gameSrc = join(REPO_ROOT, 'game');
   const shotsSrc = join(REPO_ROOT, 'screenshots');
 
-  // Output bersih: bangun ulang dari nol supaya tidak ada sisa run lama.
-  rmSync(OUT_DIR, { recursive: true, force: true });
+  // Output bersih: hapus ISI OUT_DIR saja. Di grader, OUT_DIR (/output)
+  // adalah mount point milik root: program tidak boleh menghapus,
+  // me-rename, atau me-recreate /output itu sendiri (EACCES -> exit 1).
+  // /output selalu mulai kosong, jadi membersihkan isinya sudah cukup.
   mkdirSync(OUT_DIR, { recursive: true });
+  for (const entry of readdirSync(OUT_DIR)) {
+    rmSync(join(OUT_DIR, entry), { recursive: true, force: true });
+  }
 
   copyTree(gameSrc, join(OUT_DIR, 'game'));
   copyTree(shotsSrc, join(OUT_DIR, 'screenshots'));
