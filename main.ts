@@ -1,0 +1,59 @@
+// Nusantara Strikers — main.ts: serahkan game ke /output.
+// Menyalin game/ + screenshots/ dari repo ke direktori output lalu menulis
+// /output/dossier.json memakai buildDossier dari vendor/makefun-game.ts.
+// Dijalankan dengan Node 22+ (type stripping bawaan): `node main.ts`,
+// atau `MAKEFUN_OUTPUT_DIR=out node main.ts` di luar grader.
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildDossier } from './vendor/makefun-game.ts';
+
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)));
+const OUT_DIR = process.env.MAKEFUN_OUTPUT_DIR
+  ? resolve(process.env.MAKEFUN_OUTPUT_DIR)
+  : '/output';
+
+// Batas dossier kompetisi best-soccer-game (lihat competition.yaml):
+// teks maks 160 KiB, maks 4 screenshot @ 256 KiB, game maks 993 entri / 48 MiB.
+const CAPS = {
+  text_max_bytes: 163840,
+  screenshots: { max: 4, max_bytes: 256 * 1024 },
+  game_max_files: 993,
+  game_max_bytes: 48 * 1024 * 1024,
+  game_path_max_bytes: 1000,
+};
+
+function fail(message: string): never {
+  console.error('main.ts: ' + message);
+  process.exit(1);
+}
+
+function copyTree(src: string, dst: string): void {
+  if (!existsSync(src)) fail('tidak ada: ' + src);
+  if (!statSync(src).isDirectory()) fail('bukan direktori: ' + src);
+  mkdirSync(dst, { recursive: true });
+  cpSync(src, dst, { recursive: true, dereference: true });
+}
+
+function main(): void {
+  const gameSrc = join(REPO_ROOT, 'game');
+  const shotsSrc = join(REPO_ROOT, 'screenshots');
+
+  // Output bersih: bangun ulang dari nol supaya tidak ada sisa run lama.
+  rmSync(OUT_DIR, { recursive: true, force: true });
+  mkdirSync(OUT_DIR, { recursive: true });
+
+  copyTree(gameSrc, join(OUT_DIR, 'game'));
+  copyTree(shotsSrc, join(OUT_DIR, 'screenshots'));
+
+  const dossier = buildDossier(OUT_DIR, CAPS);
+  writeFileSync(join(OUT_DIR, 'dossier.json'), dossier);
+
+  // Ringkasan kecil untuk log (bukan bagian dossier).
+  const parsed = JSON.parse(new TextDecoder().decode(dossier)) as { text?: string };
+  const textLen = parsed.text ? Buffer.byteLength(parsed.text, 'utf8') : 0;
+  console.log('main.ts: output -> ' + OUT_DIR);
+  console.log('main.ts: dossier.json ' + dossier.length + ' bytes, text ' + textLen + ' bytes');
+}
+
+main();
