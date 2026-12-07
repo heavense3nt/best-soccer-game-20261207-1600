@@ -3,7 +3,7 @@
 // /output/dossier.json memakai buildDossier dari vendor/makefun-game.ts.
 // Dijalankan dengan Node 22+ (type stripping bawaan): `node main.ts`,
 // atau `MAKEFUN_OUTPUT_DIR=out node main.ts` di luar grader.
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
@@ -53,6 +53,23 @@ function main(): void {
 
   const dossier = buildDossier(OUT_DIR, CAPS);
   writeFileSync(join(OUT_DIR, 'dossier.json'), dossier);
+
+  // Mode output eksplisit: grader membaca /output sebagai user lain,
+  // jadi semua file harus 0644 dan semua direktori 0755 — jangan andalkan
+  // umask ambient (cpSync membawa mode 0444 dari repo read-only, dan
+  // writeFileSync mengikuti umask). /output sendiri tidak di-chmod.
+  const fixModes = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        fixModes(p);
+        chmodSync(p, 0o755);
+      } else {
+        chmodSync(p, 0o644);
+      }
+    }
+  };
+  fixModes(OUT_DIR);
 
   // Ringkasan kecil untuk log (bukan bagian dossier).
   const parsed = JSON.parse(new TextDecoder().decode(dossier)) as { text?: string };
